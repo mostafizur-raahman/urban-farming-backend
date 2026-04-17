@@ -1,0 +1,275 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  VENDOR
+  CUSTOMER
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum CertificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum RentalAvailability {
+  AVAILABLE
+  BOOKED
+  INACTIVE
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum PlantStage {
+  SEEDED
+  GERMINATING
+  GROWING
+  FLOWERING
+  READY_TO_HARVEST
+  HARVESTED
+}
+
+enum PlantHealthStatus {
+  GOOD
+  WARNING
+  CRITICAL
+}
+
+model User {
+  id        String     @id @default(uuid())
+  name      String
+  email     String     @unique
+  password  String
+  role      Role
+  status    UserStatus @default(ACTIVE)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  vendorProfile VendorProfile?
+  orders        Order[]
+  posts         CommunityPost[]
+  comments      CommunityComment[]
+  bookings      RentalBooking[]
+  plants        PlantTracking[]
+  userPosts     UserPost[]
+
+  @@index([role])
+  @@index([status])
+}
+
+model VendorProfile {
+  id                  String              @id @default(uuid())
+  userId              String              @unique
+  farmName            String
+  farmLocation        String
+  certificationStatus CertificationStatus @default(PENDING)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  produces       Produce[]
+  rentalSpaces   RentalSpace[]
+  certifications SustainabilityCert[]
+}
+
+model Produce {
+  id                  String              @id @default(uuid())
+  vendorId            String
+  name                String
+  description         String
+  price               Float
+  category            String
+  certificationStatus CertificationStatus @default(PENDING)
+  availableQuantity   Int
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  vendor     VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+
+  @@index([vendorId])
+  @@index([category])
+}
+
+model RentalSpace {
+  id           String             @id @default(uuid())
+  vendorId     String
+  location     String
+  size         String
+  price        Float
+  availability RentalAvailability @default(AVAILABLE)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  vendor   VendorProfile   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  bookings RentalBooking[]
+
+  @@index([vendorId])
+  @@index([location])
+  @@index([availability])
+}
+
+model RentalBooking {
+  id            String        @id @default(uuid())
+  rentalSpaceId String
+  customerId    String
+  startDate     DateTime
+  endDate       DateTime
+  status        BookingStatus @default(PENDING)
+  totalPrice    Float
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  rentalSpace RentalSpace @relation(fields: [rentalSpaceId], references: [id], onDelete: Cascade)
+  customer    User        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+}
+
+model Order {
+  id          String      @id @default(uuid())
+  userId      String
+  vendorId    String
+  status      OrderStatus @default(PENDING)
+  orderDate   DateTime    @default(now())
+  totalAmount Float
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items OrderItem[]
+
+  @@index([userId])
+  @@index([vendorId])
+}
+
+model OrderItem {
+  id        String @id @default(uuid())
+  orderId   String
+  produceId String
+  quantity  Int
+  unitPrice Float
+  subtotal  Float
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  produce Produce @relation(fields: [produceId], references: [id], onDelete: Cascade)
+}
+
+model CommunityPost {
+  id          String   @id @default(uuid())
+  userId      String
+  postContent String
+  postDate    DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comments CommunityComment[]
+
+  @@index([userId])
+}
+
+model CommunityComment {
+  id        String   @id @default(uuid())
+  postId    String
+  userId    String
+  content   String
+  createdAt DateTime @default(now())
+
+  post       CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userPost   UserPost?     @relation(fields: [userPostId], references: [id])
+  userPostId String?
+
+  @@index([postId])
+  @@index([userId])
+}
+
+model PlantTracking {
+  id                  String            @id @default(uuid())
+  customerId          String
+  plantName           String
+  stage               PlantStage
+  healthStatus        PlantHealthStatus
+  expectedHarvestDate DateTime?
+  notes               String?
+  lastUpdatedAt       DateTime          @updatedAt
+  createdAt           DateTime          @default(now())
+
+  customer User               @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  logs     PlantTrackingLog[]
+
+  @@index([customerId])
+}
+
+model PlantTrackingLog {
+  id              String            @id @default(uuid())
+  plantTrackingId String
+  stage           PlantStage
+  healthStatus    PlantHealthStatus
+  note            String?
+  createdAt       DateTime          @default(now())
+
+  plantTracking PlantTracking @relation(fields: [plantTrackingId], references: [id], onDelete: Cascade)
+
+  @@index([plantTrackingId])
+}
+
+model SustainabilityCert {
+  id                String              @id @default(uuid())
+  vendorId          String
+  certifyingAgency  String
+  certificationDate DateTime
+  status            CertificationStatus @default(PENDING)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  vendor VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId])
+}
+
+// Fix relation name for CommunityComment
+model UserPost {
+  id          String   @id @default(uuid())
+  userId      String
+  postContent String
+  postDate    DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comments CommunityComment[]
+}
